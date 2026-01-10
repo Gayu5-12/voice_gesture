@@ -1,0 +1,745 @@
+<!--<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Emergency Safety System</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background:#0f172a;
+      color:white;
+    }
+    h1 { color:#38bdf8 }
+    .card {
+      background:#020617;
+      padding:20px;
+      border-radius:18px;
+      margin-top:15px;
+      box-shadow:0 0 20px rgba(0,0,0,.3)
+    }
+    button {
+      padding:10px 18px;
+      border-radius:14px;
+      border:none;
+      font-size:15px;
+      cursor:pointer;
+      margin-right:10px;
+      margin-top:8px;
+    }
+    .danger { background:#ef4444; color:white }
+    .primary { background:#2563eb; color:white }
+    .success { background:#22c55e; color:white }
+    .whatsapp { background:#25D366; color:black; font-weight:bold }
+    #log {
+      margin-top:10px;
+      padding:10px;
+      min-height:100px;
+      background:#020617;
+      border-radius:10px;
+    }
+    .tag {
+      padding:3px 8px;
+      border-radius:10px;
+      font-size:12px;
+      display:inline-block;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>🚨 Emergency Safety Control Panel</h1>
+
+  <div class="card">
+    <h3>Manual Test</h3>
+    <button class="primary" onclick="trigger('Voice')">🎤 Trigger Voice</button>
+    <button class="success" onclick="trigger('MouseShake')">🖱️ Trigger Shake</button>
+    <button class="danger" onclick="trigger('SpaceTap')">⌨️ Trigger Tap</button>
+  </div>
+
+  <div class="card">
+    <h3>Automatic Detection</h3>
+    <p>🎤 Say <b>“help”</b> — 🖱️ Shake mouse — ⌨️ Press <b>Spacebar x3</b></p>
+    <button onclick="startVoice()" class="primary">Enable Microphone</button>
+    <p id="status" class="tag" style="background:#2563eb;">Idle</p>
+  </div>
+
+  <div class="card">
+    <h3>WhatsApp Emergency Alert</h3>
+    <p>Opens WhatsApp with pre-filled emergency message</p>
+    <button class="whatsapp" onclick="trigger('WhatsAppManual')">
+      📲 Open WhatsApp Alert
+    </button>
+  </div>
+
+  <div class="card">
+    <h3>Activity Log</h3>
+    <div id="log"></div>
+  </div>
+
+  <script>
+    const logBox = document.getElementById("log");
+
+    function log(msg) {
+      const t = new Date().toLocaleTimeString();
+      logBox.innerHTML = `<div>⌚ ${t} — ${msg}</div>` + logBox.innerHTML;
+    }
+
+    // ---- Trigger Flask backend ----
+    async function trigger(type) {
+      log(`Trigger sent: ${type}`);
+      try {
+        await fetch(`/trigger_alert/${type}`);
+      } catch {
+        log("⚠ Could not reach server — is Flask running?");
+      }
+    }
+
+    // ---- SPACE TAP (3x) ----
+    let taps = 0;
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        taps++;
+        setTimeout(() => (taps = 0), 900);
+        if (taps >= 3) {
+          log("Detected: Space Tap");
+          trigger("SpaceTap");
+          taps = 0;
+        }
+      }
+    });
+
+    // ---- MOUSE SHAKE ----
+    let lastX = 0;
+    document.addEventListener("mousemove", (e) => {
+      if (Math.abs(e.screenX - lastX) > 90) {
+        log("Detected: Mouse Shake");
+        trigger("MouseShake");
+      }
+      lastX = e.screenX;
+    });
+
+    // ---- VOICE (“help”) ----
+    function startVoice() {
+      if (!("webkitSpeechRecognition" in window)) {
+        alert("Speech recognition not supported — use Chrome.");
+        return;
+      }
+
+      const rec = new webkitSpeechRecognition();
+      rec.continuous = true;
+      rec.lang = "en-US";
+      rec.start();
+
+      document.getElementById("status").textContent = "Listening…";
+
+      rec.onresult = (e) => {
+        const text = e.results[e.results.length - 1][0].transcript
+          .trim()
+          .toLowerCase();
+
+        log(`Voice heard: "${text}"`);
+
+        if (text.includes("help")) {
+          log("Detected: Voice keyword");
+          trigger("Voice");
+        }
+      };
+
+      rec.onerror = () =>
+        (document.getElementById("status").textContent = "Mic Error — restart");
+    }
+  </script>
+</body>
+</html>-->
+
+
+<!--<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Emergency Safety System</title>
+
+<style>
+body { font-family: Arial; background:#0f172a; color:white; padding:20px }
+.card { background:#020617; padding:20px; border-radius:15px; margin-top:15px }
+button { padding:10px 18px; border:none; border-radius:12px; cursor:pointer }
+.primary { background:#2563eb; color:white }
+#log { margin-top:10px; background:#020617; padding:10px; border-radius:10px }
+</style>
+<link rel="manifest" href="/static/manifest.json">
+
+</head>
+
+<body>
+
+<h1>🚨 Emergency Safety System</h1>
+
+<div class="card">
+  <h3>Trigger Alert</h3>
+  <button class="primary" onclick="triggerAlert('Voice')">Voice</button>
+  <button class="primary" onclick="triggerAlert('MouseShake')">Shake</button>
+  <button class="primary" onclick="triggerAlert('SpaceTap')">Tap</button>
+</div>
+
+<div class="card">
+  <h3>Status Log</h3>
+  <div id="log"></div>
+</div>
+
+<script>
+window.addEventListener("offline", () => {
+  localStorage.setItem("pendingAlert", "true");
+  log("⚠ Offline — alert saved");
+});
+
+window.addEventListener("online", async () => {
+  if (localStorage.getItem("pendingAlert")) {
+    await fetch("/trigger_alert/Recovered");
+    localStorage.removeItem("pendingAlert");
+    log("✅ Offline alert sent");
+  }
+});
+</script>
+
+</body>
+</html>
+-->
+
+
+
+<!--
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Emergency Safety System</title>
+
+<style>
+body {
+  font-family: "Segoe UI", sans-serif;
+  background: linear-gradient(135deg,#020617,#0f172a);
+  color: white;
+  margin: 0;
+  padding: 0;
+}
+
+.container {
+  max-width: 1100px;
+  margin: auto;
+  padding: 30px;
+}
+
+h1 { color:#38bdf8 }
+h2 { margin-top: 0 }
+
+.card {
+  background:#020617;
+  padding:25px;
+  border-radius:20px;
+  margin-bottom:20px;
+  box-shadow:0 0 25px rgba(0,0,0,.4)
+}
+
+input {
+  width:100%;
+  padding:12px;
+  border-radius:12px;
+  border:none;
+  margin-bottom:12px;
+  font-size:15px;
+}
+
+button {
+  padding:12px 22px;
+  border-radius:14px;
+  border:none;
+  font-size:15px;
+  cursor:pointer;
+  margin-right:10px;
+}
+
+.primary { background:#2563eb; color:white }
+.danger { background:#ef4444; color:white }
+.success { background:#22c55e; color:white }
+.secondary { background:#475569; color:white }
+
+.hidden { display:none }
+
+#log {
+  min-height:120px;
+  background:#020617;
+  padding:12px;
+  border-radius:12px;
+  overflow-y:auto;
+  font-size:14px;
+}
+
+.tag {
+  display:inline-block;
+  padding:4px 10px;
+  border-radius:12px;
+  font-size:13px;
+  background:#2563eb;
+}
+
+.nav {
+  display:flex;
+  gap:15px;
+  margin-bottom:20px;
+}
+
+.nav button { background:#1e293b }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+ ================= LOGIN PAGE ================= 
+<div id="loginPage" class="card">
+  <h1>🔐 Login / Register</h1>
+  <input id="username" placeholder="Username">
+  <input id="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+  <button class="primary" onclick="login()">Login</button>
+</div>
+
+ ================= DASHBOARD ================= 
+<div id="dashboard" class="hidden">
+
+  <div class="nav">
+    <button onclick="showSection('dash')">Dashboard</button>
+    <button onclick="showSection('profile')">Profile</button>
+    <button class="danger" onclick="logout()">Logout</button>
+  </div>
+
+  
+  <div id="dash" class="card">
+    <h1>🚨 Emergency Dashboard</h1>
+
+    <h3>Manual Trigger</h3>
+    <button class="primary" onclick="trigger('Voice')">Voice Alert</button>
+    <button class="success" onclick="trigger('MouseShake')">Shake Alert</button>
+    <button class="danger" onclick="trigger('SpaceTap')">Tap Alert</button>
+
+    <hr style="opacity:.2">
+
+    <h3>Automatic Detection</h3>
+    <p>🎤 Say <b>HELP</b> | 🖱️ Shake mouse | ⌨️ Space x3</p>
+    <button class="secondary" onclick="startVoice()">Enable Microphone</button>
+    <p id="status" class="tag">Idle</p>
+
+    <h3>Activity Log</h3>
+    <div id="log"></div>
+  </div>
+
+ 
+  <div id="profile" class="card hidden">
+    <h1>👤 Profile</h1>
+    <p><b>Username:</b> <span id="p_user"></span></p>
+    <p><b>Email:</b> <span id="p_email"></span></p>
+    <p><b>Safety Status:</b> Active</p>
+  </div>
+
+</div>
+</div>
+
+<script>
+const logBox = document.getElementById("log");
+
+// ---------- AUTH ----------
+function login() {
+  const u = username.value;
+  const e = email.value;
+  const p = password.value;
+  if (!u || !e || !p) return alert("Fill all fields");
+
+  localStorage.setItem("user", JSON.stringify({u,e}));
+  loginPage.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+
+  p_user.textContent = u;
+  p_email.textContent = e;
+}
+
+function logout() {
+  localStorage.clear();
+  location.reload();
+}
+
+// ---------- PAGE SWITCH ----------
+function showSection(id) {
+  dash.classList.add("hidden");
+  profile.classList.add("hidden");
+  document.getElementById(id).classList.remove("hidden");
+}
+
+// ---------- LOG ----------
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logBox.innerHTML = `<div>⌚ ${t} — ${msg}</div>` + logBox.innerHTML;
+}
+
+// ---------- BACKEND TRIGGER ----------
+async function trigger(type) {
+  log(`🚨 Alert Triggered: ${type}`);
+  await fetch(`/trigger_alert/${type}?loc=${encodeURIComponent(userLocation)}`);
+}
+
+
+// ---------- SPACE TAP ----------
+let taps = 0;
+document.addEventListener("keydown", e => {
+  if (e.code === "Space") {
+    taps++;
+    setTimeout(()=>taps=0,800);
+    if (taps >= 3) {
+      log("Detected: Space Tap");
+      trigger("SpaceTap");
+      taps = 0;
+    }
+  }
+});
+
+// ---------- SHAKE ----------
+let shakeCount = 0;
+let lastCorner = null;
+let shakeTimer = null;
+
+function getCorner(x, y) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (x < 50 && y < 50) return "TL";
+  if (x > w-50 && y < 50) return "TR";
+  if (x < 50 && y > h-50) return "BL";
+  if (x > w-50 && y > h-50) return "BR";
+  return null;
+}
+
+document.addEventListener("mousemove", e => {
+  const corner = getCorner(e.clientX, e.clientY);
+  if (!corner || corner === lastCorner) return;
+
+  shakeCount++;
+  lastCorner = corner;
+
+  if (!shakeTimer) {
+    shakeTimer = setTimeout(() => {
+      shakeCount = 0;
+      shakeTimer = null;
+    }, 5000);
+  }
+
+  if (shakeCount >= 4) {
+    log("🖱️ Fast Corner Shake Detected");
+    trigger("MouseShake");
+    shakeCount = 0;
+    shakeTimer = null;
+  }
+});
+
+
+// ---------- VOICE ----------
+function startVoice() {
+  if (!("webkitSpeechRecognition" in window)) {
+    alert("Use Chrome for voice");
+    return;
+  }
+  const rec = new webkitSpeechRecognition();
+  rec.continuous = true;
+  rec.start();
+  status.textContent = "Listening...";
+  rec.onresult = e => {
+    const txt = e.results[e.results.length-1][0].transcript.toLowerCase();
+    log(`Voice: "${txt}"`);
+    if (txt.includes("help")) trigger("Voice");
+  };
+}
+
+// ---------- AUTO LOGIN ----------
+const saved = localStorage.getItem("user");
+if (saved) {
+  const u = JSON.parse(saved);
+  loginPage.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+  p_user.textContent = u.u;
+  p_email.textContent = u.e;
+}
+let userLocation = "Not available";
+
+function getLocation() {
+  if (!navigator.geolocation) {
+    log("❌ Location not supported");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      userLocation = `https://maps.google.com/?q=${lat},${lon}`;
+      log("📍 Location acquired");
+    },
+    () => log("❌ Location permission denied"),
+    { enableHighAccuracy: true }
+  );
+}
+getLocation();
+
+</script>
+</body>
+</html>     -->
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Emergency Safety System</title>
+
+<style>
+body {
+  font-family: "Segoe UI", sans-serif;
+  background: linear-gradient(135deg,#020617,#0f172a);
+  color: white;
+  margin: 0;
+}
+
+.container {
+  max-width: 1100px;
+  margin: auto;
+  padding: 30px;
+}
+
+h1 { color:#38bdf8 }
+
+.card {
+  background:#020617;
+  padding:25px;
+  border-radius:20px;
+  margin-bottom:20px;
+  box-shadow:0 0 25px rgba(0,0,0,.4)
+}
+
+input, button {
+  padding:12px;
+  border-radius:12px;
+  border:none;
+  font-size:15px;
+  margin-bottom:10px;
+}
+
+.primary { background:#2563eb; color:white }
+.success { background:#22c55e; color:white }
+.danger { background:#ef4444; color:white }
+
+.hidden { display:none }
+
+#log {
+  min-height:120px;
+  background:#020617;
+  padding:12px;
+  border-radius:12px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<div id="loginPage" class="card">
+  <h1>🔐 Login</h1>
+  <input id="username" placeholder="Username">
+  <input id="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+  <button class="primary" onclick="login()">Login</button>
+</div>
+
+<div id="dashboard" class="hidden">
+<button class="primary" onclick="startVoice()">🎤 Enable Voice Detection</button>
+<p id="voiceStatus">Voice: OFF</p>
+
+
+<div class="card">
+<h1>🚨 Emergency Dashboard</h1>
+
+<button class="primary" onclick="trigger('Voice')">Voice</button>
+<button class="success" onclick="trigger('MouseShake')">Shake</button>
+<button class="danger" onclick="trigger('SpaceTap')">Tap</button>
+
+<h3>Activity Log</h3>
+<div id="log"></div>
+</div>
+
+</div>
+</div>
+
+<script>
+function login() {
+  const u = document.getElementById("username").value;
+  const e = document.getElementById("email").value;
+  const p = document.getElementById("password").value;
+
+  if (!u || !e || !p) {
+    alert("Please fill all fields");
+    return;
+  }
+
+  // Save user (demo purpose)
+  localStorage.setItem("user", JSON.stringify({ u, e }));
+
+  // Switch pages
+  document.getElementById("loginPage").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+
+  log(`👤 Logged in as ${u}`);
+}
+/* ================= GLOBAL STATE ================= */
+let voiceDetected = false;
+let shakeDetected = false;
+let tapDetected = false;
+let alertSent = false;
+
+let userLocation = "Not available";
+const logBox = document.getElementById("log");
+
+/* ================= LOG ================= */
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logBox.innerHTML = `<div>⌚ ${t} — ${msg}</div>` + logBox.innerHTML;
+}
+
+/* ================= CHECK ALL CONDITIONS ================= */
+function checkEmergency() {
+  if (voiceDetected && shakeDetected && tapDetected && !alertSent) {
+    alertSent = true;
+    log("🚨 ALL CONDITIONS MET — EMERGENCY CONFIRMED");
+    fetch(`/trigger_alert/CONFIRMED?loc=${encodeURIComponent(userLocation)}`);
+  }
+}
+
+/* ================= LOCATION ================= */
+function getLocation() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(pos => {
+    userLocation = `https://maps.google.com/?q=${pos.coords.latitude},${pos.coords.longitude}`;
+    log("📍 Location captured");
+  });
+}
+getLocation();
+
+/* ================= TAP (SPACE x4) ================= */
+let tapCount = 0;
+document.addEventListener("keydown", e => {
+  if (e.code === "Space") {
+    tapCount++;
+    setTimeout(() => tapCount = 0, 1200);
+
+    if (tapCount >= 4 && !tapDetected) {
+      tapDetected = true;
+      log("⌨️ Tap condition satisfied");
+      checkEmergency();
+      tapCount = 0;
+    }
+  }
+});
+
+/* ================= SHAKE (3 FAST CORNER MOVES) ================= */
+let shakeCount = 0;
+let lastCorner = null;
+let shakeTimeout = null;
+
+function getCorner(x, y) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (x < 40 && y < 40) return "TL";
+  if (x > w - 40 && y < 40) return "TR";
+  if (x < 40 && y > h - 40) return "BL";
+  if (x > w - 40 && y > h - 40) return "BR";
+  return null;
+}
+
+document.addEventListener("mousemove", e => {
+  const corner = getCorner(e.clientX, e.clientY);
+  if (!corner || corner === lastCorner || shakeDetected) return;
+
+  shakeCount++;
+  lastCorner = corner;
+
+  if (!shakeTimeout) {
+    shakeTimeout = setTimeout(() => {
+      shakeCount = 0;
+      shakeTimeout = null;
+    }, 4000);
+  }
+
+  if (shakeCount >= 3) {
+    shakeDetected = true;
+    log("🖱️ Shake condition satisfied");
+    checkEmergency();
+    shakeCount = 0;
+    shakeTimeout = null;
+  }
+});
+
+/* ================= VOICE (HELP / EMERGENCY) ================= */
+let recognition;
+
+function startVoice() {
+  if (!("webkitSpeechRecognition" in window)) {
+    alert("Speech recognition works only in Chrome");
+    return;
+  }
+
+  recognition = new webkitSpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.lang = "en-US";
+
+  recognition.start();
+  document.getElementById("voiceStatus").innerText = "Voice: LISTENING 🎤";
+  log("🎤 Microphone activated");
+
+  recognition.onresult = e => {
+    const text =
+      e.results[e.results.length - 1][0].transcript
+        .trim()
+        .toLowerCase();
+
+    log(`🎤 Heard: "${text}"`);
+
+    if (
+      (text.includes("help") ||
+       text.includes("emergency") ||
+       text.includes("save me")) &&
+      !voiceDetected
+    ) {
+      voiceDetected = true;
+      log("🎤 Voice condition satisfied");
+      checkEmergency();
+    }
+  };
+
+  recognition.onerror = e => {
+    log("❌ Voice error: " + e.error);
+    document.getElementById("voiceStatus").innerText = "Voice: ERROR ❌";
+  };
+
+  recognition.onend = () => {
+    document.getElementById("voiceStatus").innerText =
+      "Voice stopped — click again";
+  };
+}
+
+</script>
+
+</body>
+</html>
+
+
+
+
